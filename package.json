@@ -1,0 +1,28 @@
+{
+  "name": "spring-arquitetura-de-software",
+  "version": "1.0.0",
+  "description": "Leitor de anotações pelo terminal com NestJS",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "http://localhost:26831/Guiilherme-Carvalho/Spring_ArquiteturaDeSoftware"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}
