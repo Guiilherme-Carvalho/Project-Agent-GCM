@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { AnnotationsService } from './annotations.service';
+import { AnnotationsService } from './service/annotations.service';
+import { OllamaService } from './service/ollama.service';
 
 @Injectable()
 export class AnnotationsCli {
-  constructor(private readonly annotations: AnnotationsService) {}
+  constructor(private readonly annotations: AnnotationsService, private readonly ollama: OllamaService) {}
 
   async run(args: string[]): Promise<void> {
     const [command, name, ...extraArgs] = args;
@@ -23,8 +24,14 @@ export class AnnotationsCli {
       return;
     }
 
+    if (command === 'generate' && name && extraArgs.length === 0) {
+  const text = await this.annotations.read(name);
+  console.log(await this.ollama.generateQuestions(text));
+  return;
+}
+
     console.error(
-      'Uso:\n  npm start -- list\n  npm start -- read <arquivo.md|arquivo.txt>',
+      'npm start -- generate <arquivo.md|arquivo.txt>',
     );
     process.exitCode = 1;
   }
