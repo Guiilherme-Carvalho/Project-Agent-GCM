@@ -5,7 +5,7 @@ model served by Ollama.
 
 ## Requirements
 
-- Node.js 18 or later.
+- Node.js 22.9 or later.
 - Ollama installed and running.
 - A model available in Ollama, such as `llama3.2:1b`.
 
@@ -22,7 +22,12 @@ By default, the project connects to Ollama at `http://127.0.0.1:11434`.
 ```sh
 npm install
 npm run build
+cp .env.example .env
 ```
+
+The `start` script automatically loads `.env` from the project root when the
+file exists. Environment variables already set in the shell take precedence
+over values in `.env`.
 
 ## Notes
 
@@ -66,13 +71,24 @@ should still be reviewed.
 
 ## Ollama Configuration
 
-You can select a different model and API address with environment variables:
+You can configure the model, API address, and generation parameters in `.env`
+or with environment variables:
 
 ```sh
 OLLAMA_MODEL=llama3.2:1b \
 OLLAMA_URL=http://127.0.0.1:11434 \
+OLLAMA_TEMPERATURE=0.2 \
+OLLAMA_TOP_P=0.9 \
+OLLAMA_NUM_PREDICT=512 \
 npm start -- generate my-notes.md
 ```
 
-`OLLAMA_MODEL` defaults to `llama3.2:1b`. `OLLAMA_URL` defaults to
-`http://127.0.0.1:11434`.
+- `OLLAMA_MODEL` defaults to `llama3.2:1b`.
+- `OLLAMA_URL` defaults to `http://127.0.0.1:11434`.
+- `OLLAMA_TEMPERATURE` defaults to `0.2` and accepts values from `0` to `2`.
+- `OLLAMA_TOP_P` defaults to `0.9` and accepts values greater than `0` and up
+  to `1`.
+- `OLLAMA_NUM_PREDICT` defaults to `512` and must be a positive integer.
+
+Invalid parameter values cause the command to fail with an error.
+Requests to Ollama have a fixed timeout of 3 minutes.

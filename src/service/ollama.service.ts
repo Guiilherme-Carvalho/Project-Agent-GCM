@@ -15,6 +15,28 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function readNumberEnv(
+  name: string,
+  defaultValue: number,
+  isValid: (value: number) => boolean,
+): number {
+  const rawValue = process.env[name];
+  if (rawValue === undefined) {
+    return defaultValue;
+  }
+
+  const value = Number(rawValue);
+  if (
+    rawValue.trim() === '' ||
+    !Number.isFinite(value) ||
+    !isValid(value)
+  ) {
+    throw new Error(`A variável de ambiente ${name} tem um valor inválido.`);
+  }
+
+  return value;
+}
+
 function extractExcerpts(annotation: string): string[] {
   return annotation
     .split(/\n\s*\n/)
@@ -95,53 +117,83 @@ const questionResponseFormat = {
   additionalProperties: false,
 };
 
+const ollamaRequestTimeoutMs = 3 * 60 * 1000;
+
 @Injectable()
 export class OllamaService {
   async generateQuestions(text: string): Promise<string> {
     const baseUrl = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
     const model = process.env.OLLAMA_MODEL ?? 'llama3.2:1b';
+    const temperature = readNumberEnv(
+      'OLLAMA_TEMPERATURE',
+      0.2,
+      (value) => value >= 0 && value <= 2,
+    );
+    const topP = readNumberEnv(
+      'OLLAMA_TOP_P',
+      0.9,
+      (value) => value > 0 && value <= 1,
+    );
+    const numPredict = readNumberEnv(
+      'OLLAMA_NUM_PREDICT',
+      512,
+      (value) => Number.isInteger(value) && value >= 1,
+    );
     const excerpts = extractExcerpts(text);
 
     if (excerpts.length === 0) {
       throw new Error('A anotação não contém trechos para gerar questões.');
     }
 
-    const response = await fetch(`${baseUrl}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        stream: false,
-        format: questionResponseFormat,
-        messages: [
-          {
-            role: 'system',
-            content: [
-              'Crie perguntas que possam ser respondidas diretamente pelos trechos numerados fornecidos.',
-              'Você pode formular as perguntas com suas próprias palavras, mas não use fatos externos nem faça inferências.',
-              'Para cada pergunta, retorne o sourceId do trecho que contém a resposta.',
-              'Não gere respostas. O programa usará o trecho original indicado como resposta literal.',
-              'Retorne de 1 a 5 perguntas e use somente sourceId existentes.',
-            ].join('\n'),
+    let result: OllamaChatResponse;
+    try {
+      const response = await fetch(`${baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          stream: false,
+          format: questionResponseFormat,
+          messages: [
+            {
+              role: 'system',
+              content: [
+                'Crie perguntas que possam ser respondidas diretamente pelos trechos numerados fornecidos.',
+                'Você pode formular as perguntas com suas próprias palavras, mas não use fatos externos nem faça inferências.',
+                'Para cada pergunta, retorne o sourceId do trecho que contém a resposta.',
+                'Não gere respostas. O programa usará o trecho original indicado como resposta literal.',
+                'Retorne de 1 a 5 perguntas e use somente sourceId existentes.',
+              ].join('\n'),
+            },
+            {
+              role: 'user',
+              content: `Gere perguntas de estudo com base somente nestes trechos da anotação:\n\n${excerpts
+                .map((excerpt, index) => `[${index + 1}] ${excerpt}`)
+                .join('\n')}`,
+            },
+          ],
+          options: {
+            temperature,
+            top_p: topP,
+            num_predict: numPredict,
           },
-          {
-            role: 'user',
-            content: `Gere perguntas de estudo com base somente nestes trechos da anotação:\n\n${excerpts
-              .map((excerpt, index) => `[${index + 1}] ${excerpt}`)
-              .join('\n')}`,
-          },
-        ],
-        options: {
-          temperature: 0.2,
-        },
-      }),
-    });
+        }),
+        signal: AbortSignal.timeout(ollamaRequestTimeoutMs),
+      });
 
-    if (!response.ok) {
-      throw new Error(`Ollama respondeu com HTTP ${response.status}`);
+      if (!response.ok) {
+        throw new Error(`Ollama respondeu com HTTP ${response.status}`);
+      }
+
+      result = (await response.json()) as OllamaChatResponse;
+    } catch (error) {
+      if (error instanceof Error && error.name === 'TimeoutError') {
+        throw new Error('A chamada ao Ollama excedeu o limite de 3 minutos.');
+      }
+
+      throw error;
     }
 
-    const result = (await response.json()) as OllamaChatResponse;
     const questions = parseQuestions(result.message.content, excerpts.length);
 
     const questionSection = questions
@@ -155,4 +207,5 @@ export class OllamaService {
 
     return `## Questões\n\n${questionSection}\n\n## Gabarito (trechos literais da anotação)\n\n${answerSection}`;
   }
+
 }
