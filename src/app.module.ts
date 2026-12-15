@@ -3,10 +3,24 @@ import { AnnotationsCli } from './annotations.cli';
 import { AnnotationsService } from './service/annotations.service';
 import { OllamaService } from './service/ollama.service';
 import { QuestionsController } from './questions.controller';
-
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 @Module({
+  imports: [
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 30 }],
+    }),
+  ],
   controllers: [QuestionsController],
-  providers: [AnnotationsCli, AnnotationsService, OllamaService],
+  providers: [
+    AnnotationsCli,
+    AnnotationsService,
+    OllamaService,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule {}
+
+
+

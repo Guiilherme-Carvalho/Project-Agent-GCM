@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { AnnotationsService } from './service/annotations.service';
 import { OllamaService } from './service/ollama.service';
+import { Throttle } from '@nestjs/throttler';
 
 const maxAnnotationLength = 20_000;
 
@@ -23,7 +24,8 @@ export class QuestionsController {
   listAnnotations(): Promise<string[]> {
     return this.annotations.list();
   }
-
+  
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('questions')
   async generateQuestions(
     @Body() body: { text?: unknown } | null,

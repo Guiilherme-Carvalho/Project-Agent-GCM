@@ -1,7 +1,7 @@
 # Project-AgentGCM
 
-A NestJS CLI for reading local notes and generating study questions using a
-model served by Ollama.
+A NestJS CLI and local HTTP API for reading notes and generating study
+questions with Ollama.
 
 ## Requirements
 
@@ -9,7 +9,7 @@ model served by Ollama.
 - Ollama installed and running.
 - A model available in Ollama, such as `llama3.2:1b`.
 
-Download the model once:
+Download a model:
 
 ```sh
 ollama pull llama3.2:1b
@@ -25,14 +25,14 @@ npm run build
 cp .env.example .env
 ```
 
-The `start` script automatically loads `.env` from the project root when the
-file exists. Environment variables already set in the shell take precedence
-over values in `.env`.
+The `start` and `start:api` scripts automatically load `.env` from the project
+root when it exists. Environment variables already set in the shell take
+precedence over values in `.env`. Local `.env` files are ignored by Git.
 
 ## Notes
 
 Place `.md` or `.txt` files in the `annotations/` folder at the project root.
-Commands accept only the file name, not a path.
+CLI commands accept only the file name, not a path.
 
 Example:
 
@@ -40,25 +40,7 @@ Example:
 annotations/my-notes.md
 ```
 
-## Commands
-
-Start the HTTP API:
-
-```sh
-npm run build
-npm run start:api
-```
-
-The API listens on port `3000` by default (`PORT` changes it) and provides:
-
-- `GET /annotations` — lists note filenames from `annotations/`.
-- `POST /questions` — generates questions from supplied text. Send JSON such as
-  `{"text":"A fotossíntese converte luz em energia química."}`. The response
-  contains a `questions` array with each question and its literal answer.
-
-The API allows cross-origin requests for mobile development. It currently has
-no authentication; deploy it only in a trusted environment until authentication
-and per-user usage limits are added.
+## CLI
 
 List available notes:
 
@@ -75,30 +57,74 @@ npm start -- read my-notes.md
 Generate questions and an answer key:
 
 ```sh
-OLLAMA_MODEL=llama3.2:1b npm start -- generate my-notes.md
+npm start -- generate my-notes.md
 ```
 
-The `generate` command sends excerpts from the note to the model. The model
-phrases the questions and identifies the excerpt that answers each one; the
-program builds the answer key from the original note text instead of asking
-the model to invent or paraphrase answers.
+The CLI reads the selected note and passes its text to the shared
+`OllamaService`. The model phrases the questions and identifies the source
+excerpt for each one; the program builds the answer key from the original note.
+Answers are literal excerpts, while generated question wording should still be
+reviewed.
 
-Answers in the answer key are literal excerpts from the note. The model
-generates the question wording, which is guided by the provided content but
-should still be reviewed.
+## HTTP API
+
+Start the API:
+
+```sh
+npm run start:api
+```
+
+The API listens on `127.0.0.1:3000` by default. Set `PORT` in `.env` or the
+environment to change the port. It is bound to the local machine and is not
+accessible from other devices on the network. CORS is disabled.
+
+Endpoints:
+
+- `GET /annotations` — returns the filenames of `.md` and `.txt` notes in
+  `annotations/`.
+- `POST /questions` — generates questions from the supplied note text.
+
+Example request body:
+
+```json
+{
+  "text": "Photosynthesis converts light energy into chemical energy."
+}
+```
+
+The `text` field must be a non-empty string of at most 20,000 characters. The
+response contains a `questions` array with each question and its literal answer
+excerpt:
+
+```json
+{
+  "questions": [
+    {
+      "question": "What does photosynthesis convert?",
+      "answer": "Photosynthesis converts light energy into chemical energy."
+    }
+  ]
+}
+```
+
+Rate limits are per IP address: 30 requests per minute by default and 5
+requests per minute for `POST /questions`. Exceeding a limit returns HTTP
+`429`. Limits are held in memory and reset when the API process restarts; they
+are not shared between multiple API instances. The API currently has no
+authentication; keep it local until authentication and per-user limits are
+implemented.
 
 ## Ollama Configuration
 
-You can configure the model, API address, and generation parameters in `.env`
-or with environment variables:
+Configure the model, API address, and generation parameters in `.env` or with
+environment variables:
 
-```sh
-OLLAMA_MODEL=llama3.2:1b \
-OLLAMA_URL=http://127.0.0.1:11434 \
-OLLAMA_TEMPERATURE=0.2 \
-OLLAMA_TOP_P=0.9 \
-OLLAMA_NUM_PREDICT=512 \
-npm start -- generate my-notes.md
+```dotenv
+OLLAMA_MODEL=llama3.2:1b
+OLLAMA_URL=http://127.0.0.1:11434
+OLLAMA_TEMPERATURE=0.2
+OLLAMA_TOP_P=0.9
+OLLAMA_NUM_PREDICT=512
 ```
 
 - `OLLAMA_MODEL` defaults to `llama3.2:1b`.
@@ -108,5 +134,5 @@ npm start -- generate my-notes.md
   to `1`.
 - `OLLAMA_NUM_PREDICT` defaults to `512` and must be a positive integer.
 
-Invalid parameter values cause the command to fail with an error.
-Requests to Ollama have a fixed timeout of 3 minutes.
+Invalid parameter values cause an error. Requests to Ollama have a fixed
+timeout of 3 minutes.
