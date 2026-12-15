@@ -42,6 +42,24 @@ annotations/my-notes.md
 
 ## Commands
 
+Start the HTTP API:
+
+```sh
+npm run build
+npm run start:api
+```
+
+The API listens on port `3000` by default (`PORT` changes it) and provides:
+
+- `GET /annotations` — lists note filenames from `annotations/`.
+- `POST /questions` — generates questions from supplied text. Send JSON such as
+  `{"text":"A fotossíntese converte luz em energia química."}`. The response
+  contains a `questions` array with each question and its literal answer.
+
+The API allows cross-origin requests for mobile development. It currently has
+no authentication; deploy it only in a trusted environment until authentication
+and per-user usage limits are added.
+
 List available notes:
 
 ```sh
