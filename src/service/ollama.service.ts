@@ -11,6 +11,11 @@ interface GeneratedQuestion {
   sourceId: number;
 }
 
+export interface QuestionAnswer {
+  question: string;
+  answer: string;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -121,7 +126,7 @@ const ollamaRequestTimeoutMs = 3 * 60 * 1000;
 
 @Injectable()
 export class OllamaService {
-  async generateQuestions(text: string): Promise<string> {
+  async generateQuestions(text: string): Promise<QuestionAnswer[]> {
     const baseUrl = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
     const model = process.env.OLLAMA_MODEL ?? 'llama3.2:1b';
     const temperature = readNumberEnv(
@@ -196,16 +201,9 @@ export class OllamaService {
 
     const questions = parseQuestions(result.message.content, excerpts.length);
 
-    const questionSection = questions
-      .map(({ question }, index) => `${index + 1}. ${question}`)
-      .join('\n\n');
-    const answerSection = questions
-      .map(
-        ({ sourceId }, index) => `${index + 1}. ${excerpts[sourceId - 1]}`,
-      )
-      .join('\n');
-
-    return `## Questões\n\n${questionSection}\n\n## Gabarito (trechos literais da anotação)\n\n${answerSection}`;
+    return questions.map(({ question, sourceId }) => ({
+      question,
+      answer: excerpts[sourceId - 1],
+    }));
   }
-
 }

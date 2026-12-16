@@ -25,10 +25,20 @@ export class AnnotationsCli {
     }
 
     if (command === 'generate' && name && extraArgs.length === 0) {
-  const text = await this.annotations.read(name);
-  console.log(await this.ollama.generateQuestions(text));
-  return;
-}
+      const text = await this.annotations.read(name);
+      const questions = await this.ollama.generateQuestions(text);
+      const questionSection = questions
+        .map(({ question }, index) => `${index + 1}. ${question}`)
+        .join('\n\n');
+      const answerSection = questions
+        .map(({ answer }, index) => `${index + 1}. ${answer}`)
+        .join('\n');
+
+      console.log(
+        `## Questões\n\n${questionSection}\n\n## Gabarito (trechos literais da anotação)\n\n${answerSection}`,
+      );
+      return;
+    }
 
     console.error(
       'npm start -- generate <arquivo.md|arquivo.txt>',
