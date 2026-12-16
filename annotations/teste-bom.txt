@@ -1,0 +1,3 @@
+﻿A primeira linha deste arquivo começa com uma marca BOM UTF-8, que deve ser removida durante a leitura.
+
+As quebras de linha e os acentos deste texto servem para conferir a normalização e a preservação de caracteres válidos.

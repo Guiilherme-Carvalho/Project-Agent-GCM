@@ -1,0 +1,1 @@
+Texto com sequencia UTF-8 invalida: ÿþú

@@ -66,6 +66,28 @@ excerpt for each one; the program builds the answer key from the original note.
 Answers are literal excerpts, while generated question wording should still be
 reviewed.
 
+### Pipeline fixtures
+
+The `annotations/` folder includes files for manual pipeline checks:
+
+- `teste-secoes.md` checks Markdown headings, paragraphs, and quoted content.
+- `teste-texto.txt` checks ordinary text split into paragraphs.
+- `teste-bom.txt` checks removal of a UTF-8 BOM; `teste-utf8-invalido.txt`
+  checks rejection of invalid UTF-8.
+- `teste-bloco-longo.txt` checks splitting a paragraph into bounded blocks;
+  `teste-contexto-longo.txt` checks the 12,000-character model context cap.
+- `teste-vazia.txt` and `teste-so-titulos.md` check empty or content-free notes.
+- `teste-arquivo-limite.txt` is exactly 2 MiB and
+  `teste-arquivo-acima-limite.txt` is one byte over the file limit.
+- `teste-api-20000.txt` and `teste-api-20001.txt` contain exactly 20,000 and
+  20,001 characters for the API text-size boundary.
+
+For the API text-size boundary, use each file's content as the `text` field in
+`POST /questions`. For file validations, send the filename as `annotationName`.
+The invalid encoding and oversized file should be rejected before Ollama is
+called. Avoid sending the exact-limit and long-context fixtures to a live model
+unless you intend to exercise generation as well.
+
 ## HTTP API
 
 Start the API:

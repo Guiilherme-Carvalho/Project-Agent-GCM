@@ -85,9 +85,39 @@ function selectContext(excerpts: ContextExcerpt[]): ContextExcerpt[] {
   return [excerpts[Math.floor((excerpts.length - 1) / 2)]];
 }
 
+function escapeRegularExpression(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function cleanQuestion(value: string, source: ContextExcerpt): string {
+  const sectionPrefix = new RegExp(
+    `^\\[\\s*\\d+\\s*\\]\\s*Seção:\\s*${escapeRegularExpression(source.section)}\\s*[:—-]?\\s*`,
+    'i',
+  );
+  return value.trim().replace(sectionPrefix, '').replace(/^\[\s*\d+\s*\]\s*/, '').trim();
+}
+
+function makeFallbackQuestion(source: ContextExcerpt, index: number): string {
+  if (source.section && source.section !== 'Documento') {
+    const templates = [
+      `O que este trecho informa sobre "${source.section}"?`,
+      `Qual informação sobre "${source.section}" aparece neste trecho?`,
+      `O que o trecho explica sobre "${source.section}"?`,
+    ];
+    return templates[index % templates.length];
+  }
+
+  const templates = [
+    'Qual informação principal este trecho apresenta?',
+    'O que este trecho afirma?',
+    'Que ideia é explicada neste trecho?',
+  ];
+  return templates[index % templates.length];
+}
+
 function parseQuestions(
   content: string,
-  excerptCount: number,
+  excerpts: ContextExcerpt[],
 ): GeneratedQuestion[] {
   let data: unknown;
 
@@ -106,7 +136,8 @@ function parseQuestions(
     throw new Error('Ollama não retornou nenhuma questão válida.');
   }
 
-  return data.questions.map((item, index) => {
+  const validQuestions: GeneratedQuestion[] = [];
+  data.questions.forEach((item) => {
     if (
       !isRecord(item) ||
       typeof item.question !== 'string' ||
@@ -114,18 +145,36 @@ function parseQuestions(
       typeof item.sourceId !== 'number' ||
       !Number.isInteger(item.sourceId) ||
       item.sourceId < 1 ||
-      item.sourceId > excerptCount
+      item.sourceId > excerpts.length
     ) {
-      throw new Error(
-        `Ollama retornou uma referência inválida para a questão ${index + 1}.`,
-      );
+      return;
     }
 
-    return {
-      question: item.question,
+    const question = cleanQuestion(
+      item.question,
+      excerpts[item.sourceId - 1],
+    );
+    const isValidQuestion = !(
+      question.length < 8 ||
+      !question.endsWith('?') ||
+      /^\s*(?:\[\s*\d+\s*\]\s*)?(?:seção|section)\s*:/i.test(question) ||
+      /^(?:aqui está|aqui vai|pergunta de estudo)\b/i.test(question)
+    );
+
+    validQuestions.push({
+      question: isValidQuestion
+        ? question
+        : makeFallbackQuestion(excerpts[item.sourceId - 1], validQuestions.length),
       sourceId: item.sourceId,
-    };
+    });
   });
+
+  if (validQuestions.length === 0) {
+    throw new Error(
+      'Ollama não gerou perguntas válidas. Tente novamente ou use outro modelo.',
+    );
+  }
+  return validQuestions;
 }
 
 const questionResponseFormat = {
@@ -194,11 +243,13 @@ export class OllamaService {
             {
               role: 'system',
               content: [
-                'Crie perguntas que possam ser respondidas diretamente pelos trechos numerados fornecidos.',
-                'Você pode formular as perguntas com suas próprias palavras, mas não use fatos externos nem faça inferências.',
-                'Para cada pergunta, retorne o sourceId do trecho que contém a resposta.',
-                'Não gere respostas. O programa usará o trecho original indicado como resposta literal.',
+                'Você cria perguntas de estudo em português que possam ser respondidas diretamente pelos trechos fornecidos.',
+                'O campo question deve conter uma pergunta completa, terminar com ponto de interrogação e nunca ser um título ou rótulo.',
+                'Nunca copie para question os identificadores [n], os nomes de seção ou o texto "Seção:". Eles servem apenas como contexto.',
+                'Use sourceId apenas para indicar o número do trecho que contém a resposta.',
+                'Não use fatos externos nem faça inferências. Não gere respostas: o programa usará o trecho original como resposta literal.',
                 'Retorne de 1 a 5 perguntas e use somente sourceId existentes.',
+                'Exemplo: para o trecho [1] Seção: Energia\nA energia pode ser térmica ou elétrica., retorne question "Quais formas de energia são citadas?" e sourceId 1.',
               ].join('\n'),
             },
             {
@@ -233,7 +284,7 @@ export class OllamaService {
       throw error;
     }
 
-    const questions = parseQuestions(result.message.content, excerpts.length);
+    const questions = parseQuestions(result.message.content, excerpts);
 
     return questions.map(({ question, sourceId }) => ({
       question,
