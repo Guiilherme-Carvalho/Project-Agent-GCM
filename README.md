@@ -92,9 +92,22 @@ Example request body:
 }
 ```
 
-The `text` field must be a non-empty string of at most 20,000 characters. The
-response contains a `questions` array with each question and its literal answer
-excerpt:
+Send exactly one of `text` or `annotationName`. To process a file already in
+`annotations/`, send its filename:
+
+```json
+{
+  "annotationName": "my-notes.md"
+}
+```
+
+The `text` field must be a non-empty string of at most 20,000 characters.
+Selected files are limited to 2 MiB and must contain valid UTF-8. Empty files
+are rejected. Both input paths use the same pipeline: Markdown headings define
+sections, plain text is grouped by paragraphs, and content is divided into
+blocks of at most 1,800 characters. The model receives at most 12,000 characters
+of excerpts sampled across the document, preserving section names. The response
+contains a `questions` array with each question and its literal answer excerpt:
 
 ```json
 {

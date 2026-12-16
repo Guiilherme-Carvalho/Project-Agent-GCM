@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { AnnotationPipelineService } from './annotation-pipeline.service';
 
 interface OllamaChatResponse {
   message: {
@@ -9,6 +10,11 @@ interface OllamaChatResponse {
 interface GeneratedQuestion {
   question: string;
   sourceId: number;
+}
+
+interface ContextExcerpt {
+  section: string;
+  text: string;
 }
 
 export interface QuestionAnswer {
@@ -42,19 +48,41 @@ function readNumberEnv(
   return value;
 }
 
-function extractExcerpts(annotation: string): string[] {
-  return annotation
-    .split(/\n\s*\n/)
-    .flatMap((paragraph) => {
-      const trimmed = paragraph.trim();
-      if (!trimmed || /^#{1,6}\s/.test(trimmed) || /^>\s*/.test(trimmed)) {
-        return [];
-      }
+function extractExcerpts(
+  chunks: { section: string; text: string }[],
+): ContextExcerpt[] {
+  return chunks.flatMap(({ section, text }) =>
+    (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [])
+      .map((sentence) => sentence.trim())
+      .filter(Boolean)
+      .map((sentence) => ({ section, text: sentence })),
+  );
+}
 
-      return (trimmed.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [])
-        .map((sentence) => sentence.trim())
-        .filter((sentence) => sentence.length > 0);
-    });
+function selectContext(excerpts: ContextExcerpt[]): ContextExcerpt[] {
+  const maxContextCharacters = 12_000;
+  const maxExcerptCount = 20;
+  const size = (excerpt: ContextExcerpt) => excerpt.section.length + excerpt.text.length + 12;
+  const total = excerpts.reduce((sum, excerpt) => sum + size(excerpt), 0);
+  if (total <= maxContextCharacters) return excerpts;
+
+  for (let count = Math.min(maxExcerptCount, excerpts.length); count >= 1; count -= 1) {
+    const selectedIndexes = new Set<number>();
+    for (let index = 0; index < count; index += 1) {
+      selectedIndexes.add(
+        count === 1
+          ? Math.floor((excerpts.length - 1) / 2)
+          : Math.round((index * (excerpts.length - 1)) / (count - 1)),
+      );
+    }
+    const selected = [...selectedIndexes].sort((left, right) => left - right)
+      .map((index) => excerpts[index]);
+    if (selected.reduce((sum, excerpt) => sum + size(excerpt), 0) <= maxContextCharacters) {
+      return selected;
+    }
+  }
+
+  return [excerpts[Math.floor((excerpts.length - 1) / 2)]];
 }
 
 function parseQuestions(
@@ -126,6 +154,8 @@ const ollamaRequestTimeoutMs = 3 * 60 * 1000;
 
 @Injectable()
 export class OllamaService {
+  constructor(private readonly pipeline: AnnotationPipelineService) {}
+
   async generateQuestions(text: string): Promise<QuestionAnswer[]> {
     const baseUrl = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
     const model = process.env.OLLAMA_MODEL ?? 'llama3.2:1b';
@@ -144,7 +174,8 @@ export class OllamaService {
       512,
       (value) => Number.isInteger(value) && value >= 1,
     );
-    const excerpts = extractExcerpts(text);
+    const chunks = this.pipeline.prepare(text);
+    const excerpts = selectContext(extractExcerpts(chunks));
 
     if (excerpts.length === 0) {
       throw new Error('A anotação não contém trechos para gerar questões.');
@@ -173,7 +204,10 @@ export class OllamaService {
             {
               role: 'user',
               content: `Gere perguntas de estudo com base somente nestes trechos da anotação:\n\n${excerpts
-                .map((excerpt, index) => `[${index + 1}] ${excerpt}`)
+                .map(
+                  (excerpt, index) =>
+                    `[${index + 1}] Seção: ${excerpt.section}\n${excerpt.text}`,
+                )
                 .join('\n')}`,
             },
           ],
@@ -203,7 +237,7 @@ export class OllamaService {
 
     return questions.map(({ question, sourceId }) => ({
       question,
-      answer: excerpts[sourceId - 1],
+      answer: excerpts[sourceId - 1].text,
     }));
   }
 }
