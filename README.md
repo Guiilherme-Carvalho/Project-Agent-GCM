@@ -54,17 +54,15 @@ Read a note:
 npm start -- read my-notes.md
 ```
 
-Generate questions and an answer key:
+Generate questions:
 
 ```sh
 npm start -- generate my-notes.md
 ```
 
-The CLI reads the selected note and passes its text to the shared
-`OllamaService`. The model phrases the questions and identifies the source
-excerpt for each one; the program builds the answer key from the original note.
-Answers are literal excerpts, while generated question wording should still be
-reviewed.
+The CLI reads the selected note, passes its text to `OllamaService`, and prints
+the generated questions and their answers. Each selected pipeline block is sent
+in its own Ollama request; its answer is the exact original block text.
 
 ### Pipeline fixtures
 
@@ -127,18 +125,20 @@ The `text` field must be a non-empty string of at most 20,000 characters.
 Selected files are limited to 2 MiB and must contain valid UTF-8. Empty files
 are rejected. Both input paths use the same pipeline: Markdown headings define
 sections, plain text is grouped by paragraphs, and content is divided into
-blocks of at most 1,800 characters. The model receives at most 12,000 characters
-of excerpts sampled across the document, preserving section names. The response
-contains a `questions` array with each question and its literal answer excerpt:
+blocks of at most 1,800 characters. The pipeline selects up to 20 blocks and
+12,000 characters sampled across the document. The application sends each
+selected block in a separate Ollama request, sequentially, and pairs the
+generated question with that exact block as its literal answer. This prevents
+the model from generating or selecting the answer, but can increase total
+generation time. Each request has a 3-minute timeout.
+
+The response contains a `questions` array followed by an `answers` array. Each
+answer matches the question at the same index:
 
 ```json
 {
-  "questions": [
-    {
-      "question": "What does photosynthesis convert?",
-      "answer": "Photosynthesis converts light energy into chemical energy."
-    }
-  ]
+  "questions": ["What does photosynthesis convert?"],
+  "answers": ["Photosynthesis converts light energy into chemical energy."]
 }
 ```
 

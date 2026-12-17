@@ -30,7 +30,7 @@ export class QuestionsController {
   @Post('questions')
   async generateQuestions(
     @Body() body: { text?: unknown; annotationName?: unknown } | null,
-  ): Promise<{ questions: { question: string; answer: string }[] }> {
+  ): Promise<{ questions: string[]; answers: string[] }> {
     const hasBody = typeof body === 'object' && body !== null;
     const hasText = hasBody && Object.hasOwn(body, 'text');
     const hasAnnotationName = hasBody && Object.hasOwn(body, 'annotationName');
@@ -61,7 +61,7 @@ export class QuestionsController {
     }
 
     try {
-      return { questions: await this.ollama.generateQuestions(annotationText) };
+      return await this.ollama.generateQuestions(annotationText);
     } catch (error) {
       if (error instanceof HttpException) throw error;
       if (

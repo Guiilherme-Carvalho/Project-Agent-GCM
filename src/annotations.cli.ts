@@ -26,17 +26,14 @@ export class AnnotationsCli {
 
     if (command === 'generate' && name && extraArgs.length === 0) {
       const text = await this.annotations.read(name);
-      const questions = await this.ollama.generateQuestions(text);
+      const { questions, answers } = await this.ollama.generateQuestions(text);
       const questionSection = questions
-        .map(({ question }, index) => `${index + 1}. ${question}`)
+        .map((question, index) => `${index + 1}. ${question}`)
         .join('\n\n');
-      const answerSection = questions
-        .map(({ answer }, index) => `${index + 1}. ${answer}`)
+      const answerSection = answers
+        .map((answer, index) => `${index + 1}. ${answer}`)
         .join('\n');
-
-      console.log(
-        `## Questões\n\n${questionSection}\n\n## Gabarito (trechos literais da anotação)\n\n${answerSection}`,
-      );
+      console.log(`## Questões\n\n${questionSection}\n\n## Respostas\n\n${answerSection}`);
       return;
     }
 
